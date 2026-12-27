@@ -1,6 +1,6 @@
-"""Word-synced lyrics over your desktop, for whatever Windows says is playing (Spotify, a browser, ...).
+"""Shows the lyrics of the current song (whatever Windows reports as playing) on top of other windows.
 
-Each line pops up in its own free spot, every word lights up as it's sung, and the middle of the screen stays clear.
+Lines are placed at free positions around the centre of the screen, and the current word is highlighted.
 
   python overlay.py                 run it (tray icon > Quit to stop)
   python overlay.py --test          self-check
@@ -1109,7 +1109,7 @@ def run():
             renderer.blocks.clear()
         if state["vis"] > 0:
             pos = 23500 + time.time() * 1000 % 18500 if demo else np.now_ms()
-            renderer.prepare(pos + float(renderer.cfg["timeOffsetMs"]))
+            renderer.prepare(pos - float(renderer.cfg["timeOffsetMs"]))  # positive: later
         # repaint only where lyrics are now plus where they were last frame (to wipe it): a full-screen
         # see-through window costs a lot to repaint, and most of it is empty
         rects = renderer.dirty_rects() if state["vis"] > 0 else []

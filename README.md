@@ -1,83 +1,92 @@
 # Lyric Overlay
 
-Lyrics on top of the Windows desktop, over games and everything else, with each word lighting up as it's sung.
+Lyric Overlay is a Windows program that shows the lyrics of the current song on the screen, on top of other windows. It works with Spotify, browsers and any other player that appears in the Windows media controls.
 
-![Demo](docs/demo.gif)
+The idea comes from [Show the Lyrics](https://www.curseforge.com/minecraft/mc-mods/show-the-lyrics), a Minecraft mod by FireStund that does this inside the game.
 
-Works with whatever Windows shows as playing: Spotify, a browser tab, most music players.
+![Lyrics appearing on a desktop](docs/demo.gif)
 
-- **Stays out of the way.** Every line finds its own free spot. The middle of the screen stays clear, and clicks go straight through.
-- **Follows the music.** Colours come from the album cover, and the sung word swells and shakes with how loud the singing is.
-- **Reads Japanese.** Words are split properly, with furigana over the kanji.
-- **Adjustable.** 6 layouts, 10 bundled fonts, animations, colours, timing and multiple monitors. Changes show on the screen right away.
+If a lyrics site has the timing of each word, words are highlighted as they are sung. Otherwise the lyrics are shown line by line. Lines are placed around the centre of the screen, which is kept clear, and mouse clicks go through them to the window underneath. The highlight colour is taken from the album cover unless another one is set. Japanese lyrics are shown with furigana.
 
-![The settings sidebar next to the lyrics](docs/settings.png)
+Games have to run in borderless or windowed mode, because Windows can't draw other programs over exclusive fullscreen.
 
-## Install
+## Installation
 
-Download one of the two installers and open it. Nothing else is needed.
-
-| | [**Lyric Overlay**](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup.exe) | [**Lyric Overlay with machine learning**](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup-Machine-Learning.exe) |
+| | Standard | Machine learning |
 |---|---|---|
-| Songs with word timing online | Word by word | Word by word |
-| Songs with only line timing | Whole lines appear on time | Whole lines on the first play, word by word from then on |
-| Download | 69 MB | 214 MB |
-| Disk space | 400 MB | 0.9 GB, plus 360 MB for the English speech model and 1.2 GB for the Japanese one, downloaded when first needed |
-| Graphics card | Not needed | Not needed |
+| Download | [Lyric-Overlay-Setup.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup.exe) (69 MB) | [Lyric-Overlay-Setup-Machine-Learning.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup-Machine-Learning.exe) (214 MB) |
+| Size when installed | 400 MB | 900 MB, plus 360 MB for the English speech model and 1.2 GB for the Japanese one |
+| Songs without word timing | Shown line by line | Word timing is worked out from the audio the first time the song plays |
 
-To switch versions later, install the other one over it. The settings stay.
+The speech models are downloaded when a song first needs them. They run on the CPU.
 
-Needs 64-bit Windows 10 or 11. Windows may warn that it doesn't recognise the app, because the installer isn't signed. It is built from this repository by GitHub Actions. To open it anyway, choose **More info > Run anyway**.
+Requires 64-bit Windows 11, or Windows 10 version 1809 or later. The installers aren't code-signed, so Windows may show a SmartScreen warning when they are opened. Click **More info**, then **Run anyway**.
 
-The settings slide in at the right edge of the screen on the first start. After that, click the note icon in the tray to open or close them. If it isn't there, look under the **^** arrow. With nothing playing, a sample song shows what each setting does.
+Installing one version over the other keeps the settings.
 
-To uninstall, use **Settings > Apps > Installed apps** in Windows. This also removes the settings, the learned songs and the speech models.
+## Usage
 
-Games need to run in borderless or windowed mode, since nothing can be drawn over exclusive fullscreen.
+Start Lyric Overlay and play a song. The settings open on the first start, and later by clicking the music note in the system tray. Windows usually hides new tray icons behind the **^** arrow. Right-click the icon to hide the lyrics or quit.
 
-## How it learns a song
+![Settings](docs/settings.png)
 
-This part is only in the version with machine learning. Many songs already have word-by-word timing online. For the rest, only the start of each line is known, and the words are worked out like this:
+Changes are applied immediately. If there are no lyrics on the screen to try them on, a sample is shown while the settings are open.
 
-1. While the song plays, the overlay listens to what the speakers play. The microphone is never used.
-2. When a line has been sung, a [wav2vec2](https://huggingface.co/facebook/wav2vec2-base-960h) speech model scores which sounds are heard at each moment.
-3. The words are already known, so the only question is when each one starts. A Viterbi search finds the best fit.
-4. Lines the model is unsure about, for example because a game was louder than the music, are dropped and tried again on the next play.
+If the lyrics are too early or too late, change **Delay** under **Timing**. Negative values show them earlier.
 
-In a test with synthetic speech and exactly known word times, the typical error was 20 ms, against 220 ms for spreading the words evenly. Singing is harder than speech, so expect it to be less exact on real songs, and least exact on heavily layered vocals. English and Japanese are supported.
+Uninstalling also deletes the settings, the saved word timings and the speech models.
+
+## Word timing from audio
+
+The machine learning version uses forced alignment to find out when each word is sung. It captures the audio output of the PC while the song plays. After each line, a [wav2vec2](https://huggingface.co/facebook/wav2vec2-base-960h) speech model processes the audio of that line, and a Viterbi search finds the most likely start time of every word in it. The timings are saved and used from the second play onwards.
+
+A line that matches the audio poorly, for example because a game was louder than the music, is left without word timing and tried again on the next play.
+
+English and Japanese are supported. On synthetic speech with known word times, the median error was 20 ms, compared with 220 ms when the words are spread evenly over the line. Accuracy on real songs hasn't been measured. It is expected to be lower, especially with layered vocals.
+
+## Lyrics sources
+
+Lyrics are searched on NetEase Cloud Music, Kugou, QQ Music, [lrcmux](https://lrcmux.dev), [LRCLIB](https://lrclib.net) and [lrc.red](https://lrc.red). Most of these have no official public API and can stop working at any time. If one fails, the others are still searched.
+
+This project isn't affiliated with any of these sites, and the repository doesn't contain any lyrics.
 
 ## Privacy
 
-- The artist and title of whatever is playing are sent to the lyrics sites below. That includes the titles of videos in a browser.
-- Sound is only kept in memory while a song is being learned. It is never saved or sent anywhere.
-- Learned word times are saved in the `learned` folder, together with the words they belong to.
+To find lyrics, the artist and title of the current song are sent to the sites above. Windows reports videos in a browser the same way as songs, so their titles are sent too.
 
-## Where the lyrics come from
+Both versions read the audio output of the PC, which is also used to scale the highlighted word with the volume of the singing. Audio is processed in memory and isn't saved or uploaded. The microphone isn't used.
 
-NetEase Cloud Music, Kugou, QQ Music, [lrcmux](https://lrcmux.dev), [LRCLIB](https://lrclib.net) and [lrc.red](https://lrc.red). Most of these are unofficial interfaces that may change or stop working, so a site that doesn't answer is skipped. This project isn't affiliated with any of them. Lyrics belong to their respective owners, and none are included here.
+The machine learning version downloads its models from Hugging Face and saves word timings, together with the lyrics they belong to, in the `learned` folder of the installation.
 
-## Code
+## Running from source
 
-| File | What it does |
+Python 3.10 to 3.14 is required. 3.15 isn't supported yet because one of the dependencies has no build for it.
+
+```
+git clone https://github.com/bigguydunk/lyric-overlay
+cd lyric-overlay
+install.bat
+start.bat
+```
+
+Use `install-ml.bat` instead of `install.bat` for the machine learning version.
+
+| File | Contents |
 |---|---|
-| `overlay.py` | Layout, animation, drawing and the overlay windows |
-| `lyrics.py` | Finding lyrics and reading each site's format |
-| `align.py` | The machine learning part |
-| `meter.py` | Listening to the speakers and measuring how loud the singing is |
-| `tray.py` | Tray icon and settings sidebar |
+| `overlay.py` | Main program: layout, animation and drawing |
+| `lyrics.py` | Lyrics search and parsers for the different formats |
+| `align.py` | Word alignment |
+| `meter.py` | Audio capture and loudness measurement |
+| `tray.py` | Tray icon and settings |
 
-To run it from the code, install [Python 3.14](https://www.python.org/downloads/release/python-31411/) (3.10 to 3.14 work, 3.15 doesn't yet), open `install.bat` or `install-ml.bat`, then `start.bat`.
-
-`python overlay.py --test`, `python tray.py` and `python meter.py` run the checks. `build.bat` and `installer.iss` make the installers.
+Tests are run with `python overlay.py --test`, `python tray.py` and `python meter.py`. The installers are built with `build.bat` and [Inno Setup](https://jrsoftware.org/isinfo.php), as described in `installer.iss`.
 
 ## Credits
 
-The idea and the look come from **[Show the Lyrics](https://www.curseforge.com/minecraft/mc-mods/show-the-lyrics) by FireStund**, a Minecraft mod that puts synced lyrics in the game world. Anyone who plays Minecraft should get the original. Lyric Overlay is a separate program for the desktop, with its own code, and isn't affiliated with or endorsed by FireStund. Its settings use the same names as the mod's, and the choice of fonts follows it too.
-
-The bundled fonts are Montserrat, Poppins, Bebas Neue, Righteous, Playfair Display, Lobster, Pacifico, Press Start 2P, Comic Relief and Eagle Lake.
-
-Speech models: [wav2vec2-base-960h](https://huggingface.co/facebook/wav2vec2-base-960h) by Facebook AI and [wav2vec2-large-xlsr-53-japanese](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-japanese) by Jonatas Grosman.
+- [Show the Lyrics](https://www.curseforge.com/minecraft/mc-mods/show-the-lyrics) by FireStund, for the idea and the visual style. Lyric Overlay has its own code, but uses the same setting names and a similar set of fonts. FireStund isn't involved in this project.
+- [wav2vec2-base-960h](https://huggingface.co/facebook/wav2vec2-base-960h) by Facebook AI and [wav2vec2-large-xlsr-53-japanese](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-japanese) by Jonatas Grosman, for the speech models.
+- Montserrat, Poppins, Bebas Neue, Righteous, Playfair Display, Lobster, Pacifico, Press Start 2P, Comic Relief and Eagle Lake are included under the SIL Open Font License 1.1. The licenses are in the `fonts` folder.
 
 ## License
 
-The code is under the [MIT License](LICENSE). The fonts are under the SIL Open Font License 1.1, with each font's license next to it in `fonts`.
+[MIT](LICENSE), except for the fonts.
