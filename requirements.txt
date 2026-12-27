@@ -1,4 +1,4 @@
-PySide6-Essentials>=6.6
+PySide6-Essentials>=6.7
 winrt-runtime>=3
 winrt-Windows.Foundation>=3
 winrt-Windows.Foundation.Collections>=3

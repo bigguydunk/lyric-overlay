@@ -13,7 +13,8 @@ from lyrics import (CJK, FURI, bare_title, fetch_lyrics, join_tokens, parse_krc,
                     ruby_for, same_artist, same_song, tagger)
 
 HERE = Path(__file__).resolve().parent
-SETTINGS = HERE / "settings.json"  # changed in tray > Settings
+DATA = Path(sys.executable).parent if getattr(sys, "frozen", False) else HERE  # next to the .exe, or to this file
+SETTINGS = DATA / "settings.json"  # changed in tray > Settings
 BASE_PX = 30        # text height at size 1.0
 CENTER = (0.36, 0.4) # middle box (fraction of screen width, height) kept clear: set from settings.json
 EDGE = (0.13, 0.13)  # outer band (fraction of screen width, height) kept clear: set from settings.json
@@ -81,7 +82,7 @@ def load_config():
     EDGE = (float(cfg["edgeX"]) / 100, float(cfg["edgeY"]) / 100)
     VOICE_FX = float(cfg["voiceShake"])
     for k in ("layoutMode", "appearAnimation", "disappearAnimation", "idleAnimation", "lyricsFont", "colorMode",
-              "glowMode", "glowColor", "stackStyle"):
+              "glowMode", "glowColor", "stackStyle", "monitor"):
         cfg[k] = str(cfg[k]).upper()
     return cfg
 
@@ -544,6 +545,8 @@ class Renderer:
         self.fonts, self.paths, self.blocks, self.trails, self.last_center = {}, {}, {}, {}, None
         self.imgs = {}  # letter -> pre-drawn shadow + outline + fill (see letter_image)
         self.pos, self.vis = 0.0, []
+        self.avoid = []   # boxes to keep clear besides those: the settings sidebar while it's open
+        self.seed = random.random()
         self.recent = []  # (box, song ms) of lines that just left: kept clear for RECENT_S
         self.meter = None  # meter.Meter, when it's running: live loudness of what the speakers play
         self.lines, self.timed, self.rng, self.album = [], set(), random.Random(), None
@@ -559,7 +562,8 @@ class Renderer:
             return
         if m != self.cfg_mtime:
             self.cfg_mtime, self.cfg = m, load_config()
-            self.blocks.clear()  # re-lay out with the new look
+            self.blocks, self.trails, self.recent = {}, {}, []  # re-lay out with the new look...
+            self.rng = random.Random(self.seed)                 # ...in about the same spots
 
     def set_areas(self, areas):
         if areas != self.areas:  # lines on screen are laid out again in their new home
@@ -671,7 +675,7 @@ class Renderer:
             now = self.pos  # song time, so pausing or seeking doesn't strand old spots
             self.recent = [(r, t) for r, t in self.recent if 0 <= now - t < RECENT_S * 1000]
             local = lambda boxes: [(x - ax, y - ay, w, h) for x, y, w, h in boxes]  # place() works within one monitor
-            shown = local(r for o in self.blocks.values() for r in o.boxes)
+            shown = local(self.avoid) + local(r for o in self.blocks.values() for r in o.boxes)
             taken = shown + local(r for r, _ in self.recent)
             b.boxes = []
             gap = BASE_PX * 0.5  # breathing room, plus space for the sung word to swell and shake
@@ -977,7 +981,7 @@ def run():
     if sys.platform != "win32":
         sys.exit("Lyric Overlay reads what's playing from Windows, so it only runs on Windows 10 and 11.")
     if sys.stdout is None:  # started windowless (pythonw): keep the log in a file instead
-        sys.stdout = sys.stderr = open(HERE / "overlay.log", "w", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = open(DATA / "overlay.log", "w", encoding="utf-8", buffering=1)
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)  # closing Settings mustn't quit; the tray's Quit does
     other = QLocalSocket()
@@ -996,6 +1000,7 @@ def run():
     renderer.meter = meter.Meter()
     renderer.meter.start()
     lyrics, timed, state = {}, {}, {"key": None, "vis": 0.0, "on": True, "zones": False}
+    sample, no_lines = parse_yrc(SAMPLE), []
 
     def load(key, duration):
         try:
@@ -1075,17 +1080,17 @@ def run():
             mouse["at"], mouse["since"] = at, time.time()
         elif time.time() - mouse["since"] > 0.25:  # it has settled there, not just brushed past the edge
             mouse["on"] = at
-        areas, views = screen_plan(str(renderer.cfg["monitor"]).upper(), geos, mouse["on"])
+        areas, views = screen_plan(renderer.cfg["monitor"], geos, mouse["on"])
         renderer.set_areas(areas)
         for w, view in zip(windows, views):
             w.view = view
 
     def tick():
         renderer.reload_config()
-        vis = state["vis"]
-        shown = np.playing and state["on"]  # paused or switched off in the tray: gone in 0.25 s
+        key, vis = np.key, state["vis"]
+        demo = settings.open_ and not (np.playing and lyrics.get(key))  # settings need something to show on
+        shown = (np.playing or demo) and state["on"]  # paused or switched off in the tray: gone in 0.25 s
         state["vis"] = min(1.0, vis + 16 / 150) if shown else max(0.0, vis - 16 / 250)
-        key = np.key
         if np.art[0] == key and state.get("art") is not np.art:
             state["art"] = np.art
             renderer.album = album_colors(np.art[1])
@@ -1093,12 +1098,18 @@ def run():
         if key and key[1] and key not in lyrics:
             lyrics[key] = None
             threading.Thread(target=load, args=(key, np.duration), daemon=True).start()
-        if key != state["key"] or (lyrics.get(key) and renderer.lines is not lyrics[key]):
+        lines = sample if demo else lyrics.get(key) or no_lines
+        if key != state["key"] or lines is not renderer.lines:
             state["key"] = key
-            renderer.set_lines(lyrics.get(key) or [], timed.get(key, set()))
+            renderer.set_lines(lines, None if demo else timed.get(key, set()))
         follow_screens()
+        avoid = [settings.home()] if settings.open_ else []
+        if avoid != renderer.avoid:  # the sidebar opened or closed: lines move out from under it
+            renderer.avoid = avoid
+            renderer.blocks.clear()
         if state["vis"] > 0:
-            renderer.prepare(np.now_ms() + float(renderer.cfg["timeOffsetMs"]))
+            pos = 23500 + time.time() * 1000 % 18500 if demo else np.now_ms()
+            renderer.prepare(pos + float(renderer.cfg["timeOffsetMs"]))
         # repaint only where lyrics are now plus where they were last frame (to wipe it): a full-screen
         # see-through window costs a lot to repaint, and most of it is empty
         rects = renderer.dirty_rects() if state["vis"] > 0 else []
@@ -1116,10 +1127,22 @@ def run():
 
     def changed():
         renderer.cfg_checked = 0  # re-read settings.json on the next frame, not up to a second later
-    settings = tray.Settings(load_config, save_config, changed, lambda v: state.update(zones=v), Renderer,
-                             live=lambda: (renderer.lines, renderer.timed, np.now_ms(), renderer.album, renderer.meter),
-                             sample=parse_yrc(SAMPLE), song=lambda: (np.key, renderer.album))
-    icon = tray.make_tray(app, settings, lambda v: state.update(on=v))
+
+    def song():
+        """(title, artist, cover, status) for the sidebar."""
+        key = np.key
+        if not key or not key[1]:
+            return "", "", None, "Showing a sample song"
+        lines, done = lyrics.get(key), len(timed.get(key, ()))
+        status = "Looking for lyrics" if lines is None else "No lyrics found" if not lines else \
+            "Synced word by word" if done >= len(lines) else f"Learning words, {done} of {len(lines)} lines" \
+            if renderer.cfg["learnWords"] and align.available() else "Synced line by line"
+        if renderer.lines is sample:
+            status = f"{'Paused' if lines else status}, showing a sample"
+        return key[1], key[0], np.art[1] if np.art[0] == key else None, status
+    settings = tray.Settings(load_config, save_config, DEFAULTS, changed, lambda v: state.update(zones=v),
+                             lambda v: state.update(on=v), song, align.available(), renderer.families)
+    icon = tray.make_tray(app, settings)
     if first_run:  # otherwise nothing shows that it started until a song plays
         save_config(renderer.cfg)
         settings.bring_up()
@@ -1144,7 +1167,7 @@ SAMPLE = ("[0,1000](0,1000,0)作词 : Someone\n"
 def selftest():
     global SETTINGS
     import os
-    SETTINGS = HERE / "no-such-settings.json"  # the defaults, whatever yours are
+    SETTINGS = DATA / "no-such-settings.json"  # the defaults, whatever yours are
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtGui import QGuiApplication
     QGuiApplication.instance() or QGuiApplication(sys.argv)
@@ -1300,13 +1323,13 @@ def selftest():
     assert same_artist("Ebony Loren", ["Ebony Loren", "x"]) and same_artist("Lauv", ["Lauv & LANY"])
     assert same_artist("Takeshi Nakatsuka", ["中塚武", "D'nessa"], 500), "feat. artist vetoed the romanised match"
     assert not same_artist("Takeshi Nakatsuka", ["中塚武", "D'nessa"], 5000)
-    if tagger():
-        jl = parse_yrc("[1000,3000](1000,300,0)君(1300,300,0)の(1600,300,0)手(1900,300,0)を(2200,300,0)離(2500,300,0)さ(2800,200,0)な(3000,200,0)い")
-        assert [w for _, w in jl[0][2]] == ["君の", "手を", "離さない"], jl
-        assert [t for t, _ in jl[0][2]] == [1000, 1600, 2200], jl
-        assert FURI["君の"] == [(0, 1, "きみ")] and FURI["離さない"] == [(0, 1, "はな")], FURI
-        assert ruby_for("駆ける", "カケル") == [(0, 1, "か")] and ruby_for("ない", "ナイ") == []
-        assert parse_yrc("[0,900](0,300,0)我(300,300,0)爱(600,300,0)你")[0][2] == [(0, "我"), (300, "爱"), (600, "你")]
+    assert tagger(), "fugashi or its dictionary is missing"
+    jl = parse_yrc("[1000,3000](1000,300,0)君(1300,300,0)の(1600,300,0)手(1900,300,0)を(2200,300,0)離(2500,300,0)さ(2800,200,0)な(3000,200,0)い")
+    assert [w for _, w in jl[0][2]] == ["君の", "手を", "離さない"], jl
+    assert [t for t, _ in jl[0][2]] == [1000, 1600, 2200], jl
+    assert FURI["君の"] == [(0, 1, "きみ")] and FURI["離さない"] == [(0, 1, "はな")], FURI
+    assert ruby_for("駆ける", "カケル") == [(0, 1, "か")] and ruby_for("ない", "ナイ") == []
+    assert parse_yrc("[0,900](0,300,0)我(300,300,0)爱(600,300,0)你")[0][2] == [(0, "我"), (300, "爱"), (600, "你")]
     jp = [(5000, 7000, [(5000, "君の")])]
     assert visible(jp, 5000 - CJK_LEAD_MS - 1, 400) == [] and visible(jp, 5000 - CJK_LEAD_MS, 400) == [0]
     print("selftest ok")

@@ -18,5 +18,8 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONIOENCODING: utf-8
+      - run: python tray.py
+        env:
+          QT_QPA_PLATFORM: offscreen
       - run: python meter.py
       - run: python align.py

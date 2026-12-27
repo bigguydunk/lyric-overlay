@@ -1,0 +1,30 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: .\install.bat basic nopause
+      - run: .\build.bat
+      - name: Check the built program
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $p = Start-Process "dist\Lyric Overlay\Lyric Overlay.exe" --test -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "still running: it probably failed with a dialog" }
+          if ($p.ExitCode) { throw "exit code $($p.ExitCode)" }
+      - run: Compress-Archive "dist\Lyric Overlay" Lyric-Overlay-Windows.zip
+      - run: gh release create ${{ github.ref_name }} Lyric-Overlay-Windows.zip --title "Lyric Overlay ${{ github.ref_name }}" --notes-file docs/release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

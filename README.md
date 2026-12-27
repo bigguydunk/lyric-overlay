@@ -9,37 +9,44 @@ Works with whatever Windows shows as playing: Spotify, a browser tab, most music
 - **Stays out of the way.** Every line finds its own free spot. The middle of the screen stays clear, and clicks go straight through.
 - **Follows the music.** Colours come from the album cover, and the sung word swells and shakes with how loud the singing is.
 - **Reads Japanese.** Words are split properly, with furigana over the kanji.
-- **Adjustable.** 6 layouts, 10 bundled fonts, animations, colours, timing and multiple monitors, all with a live preview.
+- **Adjustable.** 6 layouts, 10 bundled fonts, animations, colours, timing and multiple monitors. Changes show on the screen right away.
 
-![Settings window](docs/settings.png)
-
-## Two versions
-
-Many songs already have word-by-word timing online. For the rest, only the start of each line is known. That is the part machine learning is for, and it is optional.
-
-| | Standard | With machine learning |
-|---|---|---|
-| Install with | `install.bat` | `install-ml.bat` |
-| Songs with word timing online | Word by word | Word by word |
-| Songs with only line timing | Whole lines appear on time | Whole lines on the first play, word by word from then on |
-| Disk space | About 550 MB | About 1.5 GB, plus 360 MB for the English model and 1.2 GB for the Japanese one, downloaded when first needed |
-| Graphics card | Not needed | Not needed |
-
-The standard version can be upgraded at any time by running `install-ml.bat`.
+![The settings sidebar next to the lyrics](docs/settings.png)
 
 ## Install
 
-Needs Windows 10 or 11 and [Python 3.10 or newer](https://www.python.org/downloads/).
+1. Download **[Lyric-Overlay-Windows.zip](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Windows.zip)** (about 100 MB) and unzip it.
+2. Open `Lyric Overlay.exe` and play a song.
 
-1. Download this repository (**Code > Download ZIP**) and unzip it.
-2. Double-click `install.bat`, or `install-ml.bat` for the machine learning version.
-3. Double-click `start.bat` and play a song.
+Needs Windows 10 or 11. Windows may warn that it doesn't recognise the app, because the program isn't signed. It is built from this repository by GitHub Actions. To start it anyway, choose **More info > Run anyway**.
 
-The settings window opens on the first start. Later, it is behind the note icon in the tray: left-click turns the lyrics on and off, double-click opens the settings.
+The settings slide in at the right edge of the screen on the first start. After that, click the note icon in the tray to open or close them. If it isn't there, look under the **^** arrow. With nothing playing, a sample song shows what each setting does.
+
+To uninstall, choose **Quit** in the tray icon's right-click menu and delete the folder.
 
 Games need to run in borderless or windowed mode, since nothing can be drawn over exclusive fullscreen.
 
-## How it learns a song
+## With machine learning
+
+Many songs already have word-by-word timing online. For the rest, only the start of each line is known. An optional extra uses machine learning to work out the words.
+
+| | Standard | With machine learning |
+|---|---|---|
+| Songs with word timing online | Word by word | Word by word |
+| Songs with only line timing | Whole lines appear on time | Whole lines on the first play, word by word from then on |
+| Needs Python | No | Yes |
+| Disk space | About 400 MB | About 1.5 GB, plus 360 MB for the English model and 1.2 GB for the Japanese one, downloaded when first needed |
+| Graphics card | Not needed | Not needed |
+
+To set it up:
+
+1. Install [Python 3.10 or newer](https://www.python.org/downloads/).
+2. Download this repository (**Code > Download ZIP**) and unzip it.
+3. Open `install-ml.bat`, wait for it to finish, then open `start.bat`.
+
+`install.bat` does the same without the machine learning, for running or changing the code.
+
+### How it learns a song
 
 1. While the song plays, the overlay listens to what the speakers play. The microphone is never used.
 2. When a line has been sung, a [wav2vec2](https://huggingface.co/facebook/wav2vec2-base-960h) speech model scores which sounds are heard at each moment.
@@ -66,9 +73,9 @@ NetEase Cloud Music, Kugou, QQ Music, [lrcmux](https://lrcmux.dev), [LRCLIB](htt
 | `lyrics.py` | Finding lyrics and reading each site's format |
 | `align.py` | The machine learning part |
 | `meter.py` | Listening to the speakers and measuring how loud the singing is |
-| `tray.py` | Tray icon and settings window |
+| `tray.py` | Tray icon and settings sidebar |
 
-`python overlay.py --test`, `python meter.py` and `python align.py` run the checks.
+`python overlay.py --test`, `python tray.py`, `python meter.py` and `python align.py` run the checks. `build.bat` makes the version that needs no Python.
 
 ## Credits
 
