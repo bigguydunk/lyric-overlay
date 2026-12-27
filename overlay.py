@@ -1365,8 +1365,14 @@ def preview(out):
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()  # in the .exe, the speech model's process starts here
+    import align
     if "--test" in sys.argv:
         selftest()
+        align.selftest()
+    elif "--test-model" in sys.argv:
+        align.test_model(sys.argv[sys.argv.index("--test-model") + 1].split())
     elif "--preview" in sys.argv:
         preview(sys.argv[sys.argv.index("--preview") + 1])
     else:

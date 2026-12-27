@@ -15,38 +15,29 @@ Works with whatever Windows shows as playing: Spotify, a browser tab, most music
 
 ## Install
 
-1. Download **[Lyric-Overlay-Windows.zip](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Windows.zip)** (about 100 MB) and unzip it.
-2. Open `Lyric Overlay.exe` and play a song.
+Download one of the two installers and open it. Nothing else is needed.
 
-Needs Windows 10 or 11. Windows may warn that it doesn't recognise the app, because the program isn't signed. It is built from this repository by GitHub Actions. To start it anyway, choose **More info > Run anyway**.
-
-The settings slide in at the right edge of the screen on the first start. After that, click the note icon in the tray to open or close them. If it isn't there, look under the **^** arrow. With nothing playing, a sample song shows what each setting does.
-
-To uninstall, choose **Quit** in the tray icon's right-click menu and delete the folder.
-
-Games need to run in borderless or windowed mode, since nothing can be drawn over exclusive fullscreen.
-
-## With machine learning
-
-Many songs already have word-by-word timing online. For the rest, only the start of each line is known. An optional extra uses machine learning to work out the words.
-
-| | Standard | With machine learning |
+| | [**Lyric Overlay**](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup.exe) | [**Lyric Overlay with machine learning**](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup-Machine-Learning.exe) |
 |---|---|---|
 | Songs with word timing online | Word by word | Word by word |
 | Songs with only line timing | Whole lines appear on time | Whole lines on the first play, word by word from then on |
-| Needs Python | No | Yes |
-| Disk space | About 400 MB | About 1.5 GB, plus 360 MB for the English model and 1.2 GB for the Japanese one, downloaded when first needed |
+| Download | 69 MB | 214 MB |
+| Disk space | 400 MB | 0.9 GB, plus 360 MB for the English speech model and 1.2 GB for the Japanese one, downloaded when first needed |
 | Graphics card | Not needed | Not needed |
 
-To set it up:
+To switch versions later, install the other one over it. The settings stay.
 
-1. Install [Python 3.14.11](https://www.python.org/downloads/release/python-31411/). Versions 3.10 to 3.14 work, 3.15 doesn't yet. If another version is already installed, it can stay.
-2. Download this repository (**Code > Download ZIP**) and unzip it.
-3. Open `install-ml.bat`, wait for it to finish, then open `start.bat`.
+Needs 64-bit Windows 10 or 11. Windows may warn that it doesn't recognise the app, because the installer isn't signed. It is built from this repository by GitHub Actions. To open it anyway, choose **More info > Run anyway**.
 
-`install.bat` does the same without the machine learning, for running or changing the code.
+The settings slide in at the right edge of the screen on the first start. After that, click the note icon in the tray to open or close them. If it isn't there, look under the **^** arrow. With nothing playing, a sample song shows what each setting does.
 
-### How it learns a song
+To uninstall, use **Settings > Apps > Installed apps** in Windows. This also removes the settings, the learned songs and the speech models.
+
+Games need to run in borderless or windowed mode, since nothing can be drawn over exclusive fullscreen.
+
+## How it learns a song
+
+This part is only in the version with machine learning. Many songs already have word-by-word timing online. For the rest, only the start of each line is known, and the words are worked out like this:
 
 1. While the song plays, the overlay listens to what the speakers play. The microphone is never used.
 2. When a line has been sung, a [wav2vec2](https://huggingface.co/facebook/wav2vec2-base-960h) speech model scores which sounds are heard at each moment.
@@ -75,7 +66,9 @@ NetEase Cloud Music, Kugou, QQ Music, [lrcmux](https://lrcmux.dev), [LRCLIB](htt
 | `meter.py` | Listening to the speakers and measuring how loud the singing is |
 | `tray.py` | Tray icon and settings sidebar |
 
-`python overlay.py --test`, `python tray.py`, `python meter.py` and `python align.py` run the checks. `build.bat` makes the version that needs no Python.
+To run it from the code, install [Python 3.14](https://www.python.org/downloads/release/python-31411/) (3.10 to 3.14 work, 3.15 doesn't yet), open `install.bat` or `install-ml.bat`, then `start.bat`.
+
+`python overlay.py --test`, `python tray.py` and `python meter.py` run the checks. `build.bat` and `installer.iss` make the installers.
 
 ## Credits
 

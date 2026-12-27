@@ -349,7 +349,7 @@ class Settings(QWidget):
                 v.addLayout(h)
                 if key == "learnWords":
                     note = QLabel("Learns songs that only have line timing by listening to them once." if self.can_learn
-                                  else "Not included in this download. The project page has the version that can."
+                                  else "Not included. The project page also has a version with machine learning."
                                   if getattr(sys, "frozen", False) else "Not installed. Run install-ml.bat to add it.", objectName="muted")
                     note.setWordWrap(True)
                     note.setContentsMargins(14, 0, 14, 12)

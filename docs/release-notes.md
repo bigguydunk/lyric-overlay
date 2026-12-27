@@ -1,5 +1,6 @@
-**Download `Lyric-Overlay-Windows.zip` below**, unzip it, and open `Lyric Overlay.exe`. Nothing else needs to be installed.
+Download one of these and open it. Nothing else is needed.
 
-Windows may warn that it doesn't recognise the app, because the program isn't signed. It is built from this repository by GitHub Actions. To start it anyway, choose **More info > Run anyway**.
+- **`Lyric-Overlay-Setup.exe`**: the standard version.
+- **`Lyric-Overlay-Setup-Machine-Learning.exe`**: also learns word timing for songs that only have line timing online. Much larger.
 
-This download doesn't include the machine learning part. See the [README](https://github.com/bigguydunk/lyric-overlay#with-machine-learning) for that.
+Windows may warn that it doesn't recognise the app, because the installer isn't signed. It is built from this repository by GitHub Actions. To open it anyway, choose **More info > Run anyway**.

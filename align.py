@@ -25,7 +25,8 @@ MAX_SONG_MS = 15 * 60000   # longer than this is a mix or a podcast
 MAX_LINE_MS = 20000        # a line is searched for at most this long, however far away the next one is
 MIN_SURE = -4.0  # a line the model fits worse than this was probably drowned out by other sound: not kept
 IDLE_S = 90                # the model's process ends, freeing its memory, after this long without work
-SAVED = Path(__file__).resolve().parent / "learned"
+FROZEN = getattr(sys, "frozen", False)  # the installed .exe rather than this file
+SAVED = Path(sys.executable if FROZEN else __file__).resolve().parent / "learned"
 
 
 def available():
@@ -101,6 +102,8 @@ def model(name):
         # the Japanese repo only ships a .bin, and loading one makes transformers quietly download a second,
         # converted 1.2 GB copy in the background
         os.environ["DISABLE_SAFETENSORS_CONVERSION"] = "1"
+        if FROZEN:  # keep the models in the program's folder, so uninstalling removes them too
+            os.environ["HF_HOME"] = str(SAVED.parent / "models")
         import torch
         from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
         from transformers.utils import logging
@@ -281,6 +284,14 @@ def selftest():
     assert starts == [3, 6, 8] and sure > -0.2, (starts, sure)
     assert ctc_align(lp[:2], [1, 2, 1]) is None
     print("align ok")
+
+
+def test_model(words):
+    """Downloads the model for these words if needed and runs it on noise: checks that every part is installed."""
+    noise = np.random.default_rng(1).normal(0, 0.05, SR * 3).astype(np.float32)
+    got, sure = WORKER.ask(noise, 0, 0, words)
+    assert [w for _, w in got] == words and np.isfinite(sure), (got, sure)
+    print(f"model ok, {sure:.1f}")
 
 
 if __name__ == "__main__":

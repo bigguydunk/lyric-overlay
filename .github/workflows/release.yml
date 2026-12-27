@@ -2,11 +2,16 @@ name: release
 on:
   push:
     tags: ["v*"]
-permissions:
-  contents: write
+  workflow_dispatch:  # builds both installers without publishing them
 jobs:
   build:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: "standard", install: "basic", build: "", flag: "" }
+          - { version: "ml", install: "ml", build: "ml", flag: "/DML" }
     defaults:
       run:
         shell: pwsh
@@ -14,17 +19,47 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.13"
-      - run: .\install.bat basic nopause
-      - run: .\build.bat
-      - name: Check the built program
+          python-version: "3.14"
+      - run: .\install.bat ${{ matrix.install }} nopause
+      - run: .\build.bat ${{ matrix.build }}
+      - name: Make the installer
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp /DVersion=$v ${{ matrix.flag }} installer.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Install it, check the program, uninstall it
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          $p = Start-Process "dist\Lyric Overlay\Lyric Overlay.exe" --test -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "still running: it probably failed with a dialog" }
-          if ($p.ExitCode) { throw "exit code $($p.ExitCode)" }
-      - run: Compress-Archive "dist\Lyric Overlay" Lyric-Overlay-Windows.zip
-      - run: gh release create ${{ github.ref_name }} Lyric-Overlay-Windows.zip --title "Lyric Overlay ${{ github.ref_name }}" --notes-file docs/release-notes.md
-        env:
-          GH_TOKEN: ${{ github.token }}
+          function Run($exe, $arguments, $seconds) {
+            $p = Start-Process $exe $arguments -PassThru; $null = $p.Handle
+            if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); throw "$exe $arguments is still running: it probably failed with a dialog" }
+            if ($p.ExitCode) { throw "$exe $arguments ended with $($p.ExitCode)" }
+          }
+          $app = "$env:LOCALAPPDATA\Programs\Lyric Overlay"
+          Run (Get-Item dist\Lyric-Overlay-Setup*.exe).FullName "/VERYSILENT /SUPPRESSMSGBOXES" 300
+          Run "$app\Lyric Overlay.exe" "--test" 90
+          if ("${{ matrix.version }}" -eq "ml") { Run "$app\Lyric Overlay.exe" '--test-model "hello world"' 300 }
+          Run "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" 120
+          Start-Sleep 3
+          if (Test-Path $app) { Get-ChildItem $app; throw "the uninstaller left files behind" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.version }}
+          path: dist/Lyric-Overlay-Setup*.exe
+          compression-level: 0
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: out
+      - run: gh release create ${{ github.ref_name }} out/*.exe --title "Lyric Overlay ${{ github.ref_name }}" --notes-file docs/release-notes.md
