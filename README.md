@@ -40,7 +40,7 @@ Many songs already have word-by-word timing online. For the rest, only the start
 
 To set it up:
 
-1. Install [Python 3.10 or newer](https://www.python.org/downloads/).
+1. Install [Python 3.14.11](https://www.python.org/downloads/release/python-31411/). Versions 3.10 to 3.14 work, 3.15 doesn't yet. If another version is already installed, it can stay.
 2. Download this repository (**Code > Download ZIP**) and unzip it.
 3. Open `install-ml.bat`, wait for it to finish, then open `start.bat`.
 
