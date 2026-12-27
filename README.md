@@ -22,7 +22,7 @@ Many songs already have word-by-word timing online. For the rest, only the start
 | Install with | `install.bat` | `install-ml.bat` |
 | Songs with word timing online | Word by word | Word by word |
 | Songs with only line timing | Whole lines appear on time | Whole lines on the first play, word by word from then on |
-| Disk space | About 550 MB | A few GB, plus 360 MB for the English model and 1.2 GB for the Japanese one, downloaded when first needed |
+| Disk space | About 550 MB | About 1.5 GB, plus 360 MB for the English model and 1.2 GB for the Japanese one, downloaded when first needed |
 | Graphics card | Not needed | Not needed |
 
 The standard version can be upgraded at any time by running `install-ml.bat`.
