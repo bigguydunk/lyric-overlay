@@ -41,6 +41,9 @@ Name: startup; Description: "Start with Windows"; Flags: unchecked
 [InstallDelete]
 ; the previous version's files
 Type: filesandordirs; Name: "{app}\_internal"
+; speech models of 1.1.1 and older, which newer versions can't use
+Type: filesandordirs; Name: "{app}\models\hub"
+Type: filesandordirs; Name: "{app}\models\xet"
 
 [Files]
 Source: "dist\Lyric Overlay\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion

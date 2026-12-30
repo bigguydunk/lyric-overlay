@@ -4,6 +4,7 @@ settings.json
 settings.tmp
 overlay.log
 learned/
+models/
 build/
 dist/
 *.spec

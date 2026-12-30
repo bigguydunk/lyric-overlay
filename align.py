@@ -5,32 +5,41 @@ has been sung, a speech model works out where in it each word started. Those tim
 line lights up word by word whenever it comes round again. The sound itself only ever sits in memory: it is never
 saved and never leaves the PC.
 
-Works on the processor; an NVIDIA GPU is used if the installed PyTorch supports it.
+The model runs on the graphics card through DirectML (any DirectX 12 card), or on the processor if that fails.
 
   python align.py --test    self-check (needs no model)
 """
-import importlib.util, json, os, re, sys, threading, time
+import hashlib, importlib.util, json, os, re, sys, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 
 import numpy as np
 
-from lyrics import KANA, hira, tagger
+from lyrics import KANA, KANJI, hira, tagger
 
 SR = 16000      # what the speech models listen at
 FRAME_S = 0.02  # they give one prediction per 20 ms
 BIAS_MS = -60   # added when times are handed out (./learned keeps raw times): negative = highlight a bit earlier
-MODEL = "facebook/wav2vec2-base-960h"                         # ~360 MB, downloaded once
-JA_MODEL = "jonatasgrosman/wav2vec2-large-xlsr-53-japanese"   # ~1.2 GB, only downloaded for a Japanese song
+# half precision ONNX versions of facebook/wav2vec2-base-960h and jonatasgrosman/wav2vec2-large-xlsr-53-japanese,
+# each downloaded the first time a song needs it: (folder, where from, {file: (saved as, SHA-256)})
+MODEL = ("english", "https://huggingface.co/onnx-community/wav2vec2-base-960h-ONNX/resolve/"
+         "729c1a6730fb549c20a1c73a3d3f96f11020225e/", {
+    "vocab.json": ("vocab.json", "4178db26b3c7570f6a47f14ac6a1c7b32950b8c2800fb097287e53776934f1c5"),
+    "onnx/model_fp16.onnx": ("model.onnx", "a659290401309a0a1dff3ea59d8ff8d534c92bf098ce9d08cd1f28f5650525ca")})
+JA_MODEL = ("japanese", "https://huggingface.co/XDcobra/wav2vec2-large-xlsr-53-japanese-ONNX/resolve/"
+            "271aa2cdc012897c9a1b8c950754313832c42fc6/", {
+    "vocab.json": ("vocab.json", "da4da0b5b483881895923eef12a3079605c225ec3b5ed6cb523cf14d363e0d29"),
+    "onnx/model_fp16.onnx": ("model.onnx", "ba79e61f006b16c8a883048bf554fa3b28c7f043f96f7923028884dae6369720")})
 MAX_SONG_MS = 15 * 60000   # longer than this is a mix or a podcast
 MAX_LINE_MS = 20000        # a line is searched for at most this long, however far away the next one is
-MIN_SURE = -4.0  # a line the model fits worse than this was probably drowned out by other sound: not kept
+MIN_SURE = -4.0     # a line the model fits worse than this was probably drowned out by other sound: not kept
+JA_MIN_SURE = -6.5  # the same for the Japanese model, which spreads its guesses over 2,300 characters
 IDLE_S = 90                # the model's process ends, freeing its memory, after this long without work
 FROZEN = getattr(sys, "frozen", False)  # the installed .exe rather than this file
 SAVED = Path(sys.executable if FROZEN else __file__).resolve().parent / "learned"
 
 
 def available():
-    return all(importlib.util.find_spec(m) for m in ("torch", "transformers"))
+    return importlib.util.find_spec("onnxruntime") is not None
 
 
 # ---------------------------------------------------------------- listening
@@ -94,52 +103,99 @@ def ctc_align(log_probs, tokens):
     return (starts, float(np.mean([emit[s, k] for k, s in enumerate(starts)]))) if j == 0 else None
 
 
+def download(url, path, sha256):
+    """Saves url as path. An interrupted download goes on where it stopped."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    have = part.stat().st_size if part.exists() else 0
+    req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r, open(part, "ab" if r.status == 206 else "wb") as f:
+            while chunk := r.read(1 << 20):
+                f.write(chunk)
+    except urllib.error.HTTPError as e:
+        if e.code != 416:  # 416: there is nothing after `have`, so it was already complete
+            raise
+    digest = hashlib.sha256()
+    with open(part, "rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+    if digest.hexdigest() != sha256:
+        part.unlink()
+        raise RuntimeError(f"{path.name} arrived damaged")
+    part.replace(path)
+
+
 _models = {}
 
 
-def model(name):
+def model(which, gpu=True):
+    """(vocabulary, ONNX session, whether it is on the graphics card)"""
+    name, url, files = which
     if name not in _models:
-        # the Japanese repo only ships a .bin, and loading one makes transformers quietly download a second,
-        # converted 1.2 GB copy in the background
-        os.environ["DISABLE_SAFETENSORS_CONVERSION"] = "1"
-        if FROZEN:  # keep the models in the program's folder, so uninstalling removes them too
-            os.environ["HF_HOME"] = str(SAVED.parent / "models")
-        import torch
-        from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
-        from transformers.utils import logging
-        logging.set_verbosity_error()
-        torch.set_num_threads(max(1, (os.cpu_count() or 4) // 4))
-        _models[name] = (Wav2Vec2Processor.from_pretrained(name),
-                         Wav2Vec2ForCTC.from_pretrained(name).eval().to("cuda" if torch.cuda.is_available() else "cpu"))
+        import onnxruntime as ort
+        folder = SAVED.parent / "models" / name
+        for remote, (local, sha256) in files.items():
+            if not (folder / local).exists():
+                download(url + remote, folder / local, sha256)
+        ort.set_default_logger_severity(3)
+        opt = ort.SessionOptions()
+        opt.intra_op_num_threads = max(1, (os.cpu_count() or 4) // 4)
+        opt.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC  # more fails on these files on a CPU
+        opt.enable_mem_pattern = False  # DirectML needs this
+        dml = ("DmlExecutionProvider", {"performance_preference": "high_performance"})  # laptops: the faster card
+        path = str(folder / "model.onnx")
+        try:
+            net = ort.InferenceSession(path, opt, providers=[dml] if gpu else ["CPUExecutionProvider"])
+        except Exception:
+            if not gpu:
+                raise
+            return model(which, gpu=False)
+        _models[name] = json.loads((folder / "vocab.json").read_text(encoding="utf-8")), net, gpu
     return _models[name]
 
 
+def listen(which, x):
+    """Log-probabilities [frames, characters] of what is said in x."""
+    n = len(x)
+    x = (x - x.mean()) / np.sqrt(x.var() + 1e-7)
+    x = np.pad(x, (0, -n % SR))[None].astype(np.float32)  # whole seconds: a graphics card is slow on every new length
+    _, net, gpu = model(which)
+    try:
+        y = net.run(None, {"input_values": x})[0][0]
+    except Exception:  # e.g. a game has taken all of the card's memory
+        if not gpu:
+            raise
+        del _models[which[0]]
+        y = model(which, gpu=False)[1].run(None, {"input_values": x})[0][0]
+    y = y[:(n - 400) // 320 + 1].astype(np.float64)  # without the padding's frames
+    return y - np.logaddexp.reduce(y, -1, keepdims=True)
+
+
 def align_clip(x, x_ms, start_ms, words):
-    """([(ms, word)], how sure it is) for one line's words in a clip that starts at x_ms, or None."""
-    import torch
+    """([(ms, word)], how sure it is, whether that is sure enough) for one line's words in a clip that starts at
+    x_ms, or None."""
     ja = any(KANA.search(w) for w in words) and tagger()
-    proc, net = model(JA_MODEL if ja else MODEL)
-    vocab = proc.tokenizer.get_vocab()
+    which = JA_MODEL if ja else MODEL
+    vocab = model(which)[0]
     tokens, first = [], []
     for w in words:
-        heard = hira("".join(getattr(m.feature, "kana", None) or m.surface for m in ja(w))) if ja \
-            else re.sub(r"[^A-Z']", "", w.upper())  # Japanese: its reading in hiragana, which that model hears
+        heard = w if ja else re.sub(r"[^A-Z']", "", w.upper())
+        if any(KANJI.match(c) and c not in vocab for c in heard):  # the Japanese model writes most kanji, not all
+            heard = hira("".join(getattr(m.feature, "kana", None) or m.surface for m in ja(w)))
         chars = [vocab[c] for c in heard if c in vocab]
         first.append(len(tokens) if chars else None)
-        tokens += chars + [vocab["|"]] if chars else []
+        tokens += chars + ([vocab["|"]] if chars and not ja else [])  # "|" is the space between English words
     if not tokens:
         return None  # nothing the model can listen for (e.g. Korean): leave the line untimed, don't fake it
-    with torch.inference_mode():
-        inp = proc(x, sampling_rate=SR, return_tensors="pt").input_values.to(net.device)
-        lp = torch.log_softmax(net(inp).logits[0].float(), -1).cpu().numpy()
-    got = ctc_align(lp, tokens[:-1])
+    got = ctc_align(listen(which, x), tokens if ja else tokens[:-1])
     if got is None:
         return None
     out, prev = [], start_ms
     for w, f in zip(words, first):
         prev = round(x_ms + got[0][f] * FRAME_S * 1000) if f is not None else prev
         out.append((prev, w))
-    return out, got[1]
+    return out, got[1], got[1] >= (JA_MIN_SURE if ja else MIN_SURE)
 
 
 def _serve(conn):
@@ -254,7 +310,7 @@ class Learner(threading.Thread):
             todo.remove(i)
             start, _, words = self.lines[i]
             got = WORKER.ask(x, x_ms, start, [w for _, w in words])
-            if got and got[1] >= MIN_SURE:
+            if got and got[2]:
                 self.on_line(i, [(t + BIAS_MS, w) for t, w in got[0]])
                 saved[str(start)] = got[0]
                 learned += 1
@@ -283,13 +339,25 @@ def selftest():
     starts, sure = ctc_align(lp, [1, 2, 1])
     assert starts == [3, 6, 8] and sure > -0.2, (starts, sure)
     assert ctc_align(lp[:2], [1, 2, 1]) is None
+    # a download is only kept if it is the expected file
+    with tempfile.TemporaryDirectory() as d:
+        src, to = Path(d, "src"), Path(d, "models", "to")
+        src.write_bytes(b"model")
+        download(src.as_uri(), to, hashlib.sha256(b"model").hexdigest())
+        assert to.read_bytes() == b"model" and len(list(to.parent.iterdir())) == 1
+        to.unlink()
+        try:
+            download(src.as_uri(), to, hashlib.sha256(b"other").hexdigest())
+            assert False, "a damaged file was accepted"
+        except RuntimeError:
+            assert not list(to.parent.iterdir())
     print("align ok")
 
 
 def test_model(words):
     """Downloads the model for these words if needed and runs it on noise: checks that every part is installed."""
     noise = np.random.default_rng(1).normal(0, 0.05, SR * 3).astype(np.float32)
-    got, sure = WORKER.ask(noise, 0, 0, words)
+    got, sure, _ = WORKER.ask(noise, 0, 0, words)
     assert [w for _, w in got] == words and np.isfinite(sure), (got, sure)
     print(f"model ok, {sure:.1f}")
 

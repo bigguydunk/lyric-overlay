@@ -15,10 +15,10 @@ Games have to run in borderless or windowed mode, because Windows can't draw oth
 | | Standard | Machine learning |
 |---|---|---|
 | Download | [Lyric-Overlay-Setup.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup.exe) (69 MB) | [Lyric-Overlay-Setup-Machine-Learning.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup-Machine-Learning.exe) (214 MB) |
-| Size when installed | 400 MB | 900 MB, plus 360 MB for the English speech model and 1.2 GB for the Japanese one |
+| Size when installed | 400 MB | 450 MB, plus 190 MB for the English speech model and 640 MB for the Japanese one |
 | Songs without word timing | Shown line by line | Word timing is worked out from the audio the first time the song plays |
 
-The speech models are downloaded when a song first needs them. They run on the CPU.
+The speech models are downloaded when a song first needs them. They run on the graphics card through DirectML, which works with NVIDIA, AMD and Intel cards that support DirectX 12. On a laptop with two graphics chips the faster one is used. If the graphics card can't be used, the models run on the CPU.
 
 Requires 64-bit Windows 11, or Windows 10 version 1809 or later. The installers aren't code-signed, so Windows may show a SmartScreen warning when they are opened. Click **More info**, then **Run anyway**.
 
@@ -42,7 +42,9 @@ The machine learning version uses forced alignment to find out when each word is
 
 A line that matches the audio poorly, for example because a game was louder than the music, is left without word timing and tried again on the next play.
 
-English and Japanese are supported. On synthetic speech with known word times, the median error was 20 ms, compared with 220 ms when the words are spread evenly over the line. Accuracy on real songs hasn't been measured. It is expected to be lower, especially with layered vocals.
+On an RTX 3060 laptop, one line takes between 0.1 and 0.4 seconds, and a few seconds for the first one. The English model uses about 0.7 GB of graphics memory and the Japanese model about 1.3 GB. The memory is released after 90 seconds without a line to process.
+
+English and Japanese are supported. On synthetic speech with known word times, the median error was about 25 ms, compared with 220 ms when the words are spread evenly over the line. Japanese is more sensitive to noise, so more of its lines are left without word timing. Accuracy on real songs hasn't been measured. It is expected to be lower, especially with layered vocals.
 
 ## Lyrics sources
 
@@ -84,7 +86,7 @@ Tests are run with `python overlay.py --test`, `python tray.py` and `python mete
 ## Credits
 
 - [Show the Lyrics](https://www.curseforge.com/minecraft/mc-mods/show-the-lyrics) by FireStund, for the idea and the visual style. Lyric Overlay has its own code, but uses the same setting names and a similar set of fonts. FireStund isn't involved in this project.
-- [wav2vec2-base-960h](https://huggingface.co/facebook/wav2vec2-base-960h) by Facebook AI and [wav2vec2-large-xlsr-53-japanese](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-japanese) by Jonatas Grosman, for the speech models.
+- [wav2vec2-base-960h](https://huggingface.co/facebook/wav2vec2-base-960h) by Facebook AI and [wav2vec2-large-xlsr-53-japanese](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-japanese) by Jonatas Grosman, for the speech models, and [onnx-community](https://huggingface.co/onnx-community/wav2vec2-base-960h-ONNX) and [XDcobra](https://huggingface.co/XDcobra/wav2vec2-large-xlsr-53-japanese-ONNX) for the ONNX versions of them.
 - Montserrat, Poppins, Bebas Neue, Righteous, Playfair Display, Lobster, Pacifico, Press Start 2P, Comic Relief and Eagle Lake are included under the SIL Open Font License 1.1. The licenses are in the `fonts` folder.
 
 ## License
