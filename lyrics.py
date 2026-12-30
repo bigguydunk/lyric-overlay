@@ -238,7 +238,7 @@ def http_json(url, referer="https://music.163.com/"):
     return json.loads(http_get(url, {"User-Agent": "Mozilla/5.0", "Referer": referer}))
 
 
-def http_get(url, headers={"User-Agent": "lyric-overlay/1.0"}):  # lrcmux asks apps to say who they are
+def http_get(url, headers={"User-Agent": "show-your-lyrics/1.0"}):  # lrcmux asks apps to say who they are
     return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=8).read()
 
 

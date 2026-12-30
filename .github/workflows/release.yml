@@ -36,17 +36,41 @@ jobs:
             if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); throw "$exe $arguments is still running: it probably failed with a dialog" }
             if ($p.ExitCode) { throw "$exe $arguments ended with $($p.ExitCode)" }
           }
-          $app = "$env:LOCALAPPDATA\Programs\Lyric Overlay"
-          Run (Get-Item dist\Lyric-Overlay-Setup*.exe).FullName "/VERYSILENT /SUPPRESSMSGBOXES" 300
-          Run "$app\Lyric Overlay.exe" "--test" 90
-          if ("${{ matrix.version }}" -eq "ml") { Run "$app\Lyric Overlay.exe" '--test-model "hello world"' 300 }
+          $app = "$env:LOCALAPPDATA\Programs\Show Your Lyrics"
+          Run (Get-Item dist\Show-Your-Lyrics-Setup*.exe).FullName "/VERYSILENT /SUPPRESSMSGBOXES" 300
+          Run "$app\Show Your Lyrics.exe" "--test" 90
+          if ("${{ matrix.version }}" -eq "ml") { Run "$app\Show Your Lyrics.exe" '--test-model "hello world"' 300 }
           Run "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" 120
           Start-Sleep 3
+          if (Test-Path $app) { Get-ChildItem $app; throw "the uninstaller left files behind" }
+      - name: Update from 1.2.1, which had another name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.2.1 --pattern Lyric-Overlay-Setup.exe --dir old
+          $silent = "/VERYSILENT", "/SUPPRESSMSGBOXES"
+          Start-Process old\Lyric-Overlay-Setup.exe ($silent + "/TASKS=desktopicon,startup") -Wait
+          $app = "$env:LOCALAPPDATA\Programs\Lyric Overlay"
+          if (-not (Test-Path "$app\Lyric Overlay.exe")) { throw "1.2.1 wasn't installed" }
+          Set-Content "$app\settings.json" '{"delayMs": 123}'
+          New-Item "$app\learned" -ItemType Directory -Force | Out-Null
+          Set-Content "$app\learned\song.json" "{}"
+          Start-Process (Get-Item dist\Show-Your-Lyrics-Setup*.exe).FullName $silent -Wait
+          $links = [Environment]::GetFolderPath("Programs"), [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("Startup")
+          foreach ($f in @("$app\Show Your Lyrics.exe", "$app\learned\song.json") + ($links | ForEach-Object { "$_\Show Your Lyrics.lnk" })) {
+            if (-not (Test-Path $f)) { throw "$f is missing" }
+          }
+          foreach ($f in @("$app\Lyric Overlay.exe") + ($links | ForEach-Object { "$_\Lyric Overlay.lnk" })) {
+            if (Test-Path $f) { throw "$f is still there" }
+          }
+          if ((Get-Content "$app\settings.json" -Raw) -notmatch "123") { throw "the settings were lost" }
+          Start-Process "$app\unins000.exe" $silent -Wait
+          Start-Sleep 5
           if (Test-Path $app) { Get-ChildItem $app; throw "the uninstaller left files behind" }
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.version }}
-          path: dist/Lyric-Overlay-Setup*.exe
+          path: dist/Show-Your-Lyrics-Setup*.exe
           compression-level: 0
   publish:
     needs: build
@@ -62,4 +86,4 @@ jobs:
         with:
           merge-multiple: true
           path: out
-      - run: gh release create ${{ github.ref_name }} out/*.exe --title "Lyric Overlay ${{ github.ref_name }}" --notes-file docs/release-notes.md
+      - run: gh release create ${{ github.ref_name }} out/*.exe --title "Show Your Lyrics ${{ github.ref_name }}" --notes-file docs/release-notes.md

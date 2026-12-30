@@ -1,6 +1,6 @@
-; Makes the installer from dist\Lyric Overlay (see build.bat) with Inno Setup 6.7 or newer:
-;   ISCC /DVersion=1.2.3 installer.iss          Lyric-Overlay-Setup.exe
-;   ISCC /DVersion=1.2.3 /DML installer.iss     Lyric-Overlay-Setup-Machine-Learning.exe
+; Makes the installer from dist\Show Your Lyrics (see build.bat) with Inno Setup 6.7 or newer:
+;   ISCC /DVersion=1.2.3 installer.iss          Show-Your-Lyrics-Setup.exe
+;   ISCC /DVersion=1.2.3 /DML installer.iss     Show-Your-Lyrics-Setup-Machine-Learning.exe
 ; Both install to the same place, so installing one over the other switches versions and keeps the settings.
 #ifndef Version
   #define Version "0.0.0"
@@ -8,14 +8,14 @@
 
 [Setup]
 AppId={{6B0E5C1B-6B7E-4D0F-9C55-2D1D7A1C0E42}
-AppName=Lyric Overlay
+AppName=Show Your Lyrics
 AppVersion={#Version}
-AppVerName=Lyric Overlay {#Version}
+AppVerName=Show Your Lyrics {#Version}
 AppPublisher=bigguydunk
-AppPublisherURL=https://github.com/bigguydunk/lyric-overlay
+AppPublisherURL=https://github.com/bigguydunk/show-your-lyrics
 ; for the current user only: needs no administrator, and the program can save its settings next to itself
 PrivilegesRequired=lowest
-DefaultDirName={autopf}\Lyric Overlay
+DefaultDirName={autopf}\Show Your Lyrics
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 ArchitecturesAllowed=x64compatible
@@ -23,15 +23,15 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 WizardStyle=modern dynamic
 SetupIconFile=icon.ico
-UninstallDisplayIcon={app}\Lyric Overlay.exe
-UninstallDisplayName=Lyric Overlay
+UninstallDisplayIcon={app}\Show Your Lyrics.exe
+UninstallDisplayName=Show Your Lyrics
 OutputDir=dist
 Compression=lzma2
 SolidCompression=yes
 #ifdef ML
-OutputBaseFilename=Lyric-Overlay-Setup-Machine-Learning
+OutputBaseFilename=Show-Your-Lyrics-Setup-Machine-Learning
 #else
-OutputBaseFilename=Lyric-Overlay-Setup
+OutputBaseFilename=Show-Your-Lyrics-Setup
 #endif
 
 [Tasks]
@@ -45,16 +45,22 @@ Type: filesandordirs; Name: "{app}\_internal"
 Type: filesandordirs; Name: "{app}\models\hub"
 Type: filesandordirs; Name: "{app}\models\xet"
 
+; up to 1.2.1 the program was called Lyric Overlay. An update stays in its folder, where the settings are
+Type: files; Name: "{app}\Lyric Overlay.exe"
+Type: files; Name: "{autoprograms}\Lyric Overlay.lnk"
+Type: files; Name: "{autodesktop}\Lyric Overlay.lnk"
+Type: files; Name: "{userstartup}\Lyric Overlay.lnk"
+
 [Files]
-Source: "dist\Lyric Overlay\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "dist\Show Your Lyrics\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Lyric Overlay"; Filename: "{app}\Lyric Overlay.exe"
-Name: "{autodesktop}\Lyric Overlay"; Filename: "{app}\Lyric Overlay.exe"; Tasks: desktopicon
-Name: "{userstartup}\Lyric Overlay"; Filename: "{app}\Lyric Overlay.exe"; Tasks: startup
+Name: "{autoprograms}\Show Your Lyrics"; Filename: "{app}\Show Your Lyrics.exe"
+Name: "{autodesktop}\Show Your Lyrics"; Filename: "{app}\Show Your Lyrics.exe"; Tasks: desktopicon
+Name: "{userstartup}\Show Your Lyrics"; Filename: "{app}\Show Your Lyrics.exe"; Tasks: startup
 
 [Run]
-Filename: "{app}\Lyric Overlay.exe"; Description: "Open Lyric Overlay"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Show Your Lyrics.exe"; Description: "Open Show Your Lyrics"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\settings.json"
@@ -69,7 +75,7 @@ var
   Code: Integer;
 begin
   // settings are saved as they change, so nothing is lost
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /t /im "Lyric Overlay.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /t /im "Show Your Lyrics.exe" /im "Lyric Overlay.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if Code = 0 then
     Sleep(500);
 end;

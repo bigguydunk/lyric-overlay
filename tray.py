@@ -252,7 +252,7 @@ class Settings(QWidget):
         self.cfg, self.art, self.open_ = load(), None, False
         self.setObjectName("panel")
         self.setAttribute(Qt.WA_StyledBackground)
-        self.setWindowTitle("Lyric Overlay")
+        self.setWindowTitle("Show Your Lyrics")
         self.setFixedWidth(WIDTH)
         self.setFocusPolicy(Qt.ClickFocus)
         outer = QVBoxLayout(self)
@@ -261,7 +261,7 @@ class Settings(QWidget):
 
         head = QHBoxLayout()
         head.setContentsMargins(20, 14, 12, 10)
-        head.addWidget(QLabel("Lyric Overlay", objectName="title"), 1)
+        head.addWidget(QLabel("Show Your Lyrics", objectName="title"), 1)
         self.power = Switch(True)
         self.power.setToolTip("Show lyrics")
         self.power.setAccessibleName("Show lyrics")
@@ -546,7 +546,7 @@ def make_tray(app, settings):
     tray.setContextMenu(menu)
     tray.activated.connect(lambda why: settings.toggle() if why == QSystemTrayIcon.Trigger else None)
     app.styleHints().colorSchemeChanged.connect(lambda _: tray.setIcon(make_icon()))
-    tray.setToolTip("Lyric Overlay")
+    tray.setToolTip("Show Your Lyrics")
     tray.show()
     tray.menu = menu  # keep a reference, or Qt drops the menu
     return tray

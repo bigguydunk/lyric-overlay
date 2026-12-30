@@ -1007,13 +1007,13 @@ def run():
     import signal, align, meter, tray
 
     if sys.platform != "win32":
-        sys.exit("Lyric Overlay reads what's playing from Windows, so it only runs on Windows 10 and 11.")
+        sys.exit("Show Your Lyrics reads what's playing from Windows, so it only runs on Windows 10 and 11.")
     if sys.stdout is None:  # started windowless (pythonw): keep the log in a file instead
         sys.stdout = sys.stderr = open(DATA / "overlay.log", "w", encoding="utf-8", buffering=1)
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)  # closing Settings mustn't quit; the tray's Quit does
     other = QLocalSocket()
-    other.connectToServer("lyric-overlay")
+    other.connectToServer("lyric-overlay")  # the name before 1.3.0, so an old copy and a new one don't run together
     if other.waitForConnected(300):  # already running: open its Settings instead of starting a second one
         other.write(b"settings")
         other.waitForBytesWritten(300)

@@ -1,8 +1,8 @@
-# Lyric Overlay
+# Show Your Lyrics
 
-Lyric Overlay is a free lyrics overlay for Windows. It shows the synced lyrics of the current song on the desktop, on top of games and other windows. It works with Spotify, YouTube Music in a browser, and any other player that appears in the Windows media controls.
+Show Your Lyrics is a free lyrics overlay for Windows. It shows the synced lyrics of the current song on the desktop, on top of games and other windows. It works with Spotify, YouTube Music in a browser, and any other player that appears in the Windows media controls.
 
-The idea comes from [Show the Lyrics](https://www.curseforge.com/minecraft/mc-mods/show-the-lyrics), a Minecraft mod by FireStund that does this inside the game.
+The idea comes from [Show the Lyrics](https://www.curseforge.com/minecraft/mc-mods/show-the-lyrics), a Minecraft mod by FireStund that does this inside the game. Show Your Lyrics is a separate program and not a version of the mod. It was called Lyric Overlay before version 1.3.0.
 
 ![Synced lyrics on a Windows desktop, on top of other windows](docs/demo.gif)
 
@@ -14,7 +14,7 @@ Games have to run in borderless or windowed mode, because Windows can't draw oth
 
 | | Standard | Machine learning |
 |---|---|---|
-| Download | [Lyric-Overlay-Setup.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup.exe) (70 MB) | [Lyric-Overlay-Setup-Machine-Learning.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup-Machine-Learning.exe) (87 MB) |
+| Download | [Show-Your-Lyrics-Setup.exe](https://github.com/bigguydunk/show-your-lyrics/releases/latest/download/Show-Your-Lyrics-Setup.exe) (70 MB) | [Show-Your-Lyrics-Setup-Machine-Learning.exe](https://github.com/bigguydunk/show-your-lyrics/releases/latest/download/Show-Your-Lyrics-Setup-Machine-Learning.exe) (87 MB) |
 | Size when installed | 400 MB | 450 MB, plus 190 MB for the English speech model and 640 MB for the Japanese one |
 | Songs without word timing | Shown line by line | Word timing is worked out from the audio the first time the song plays |
 
@@ -26,7 +26,7 @@ Installing one version over the other keeps the settings.
 
 ## Usage
 
-Start Lyric Overlay and play a song. The settings open on the first start, and later by clicking the music note in the system tray. Windows usually hides new tray icons behind the **^** arrow. Right-click the icon to hide the lyrics or quit.
+Start Show Your Lyrics and play a song. The settings open on the first start, and later by clicking the music note in the system tray. Windows usually hides new tray icons behind the **^** arrow. Right-click the icon to hide the lyrics or quit.
 
 ![Lyrics overlay settings on Windows](docs/settings.png)
 
@@ -65,8 +65,8 @@ The machine learning version downloads its models from Hugging Face and saves wo
 Python 3.10 to 3.14 is required. 3.15 isn't supported yet because one of the dependencies has no build for it.
 
 ```
-git clone https://github.com/bigguydunk/lyric-overlay
-cd lyric-overlay
+git clone https://github.com/bigguydunk/show-your-lyrics
+cd show-your-lyrics
 install.bat
 start.bat
 ```
@@ -85,7 +85,7 @@ Tests are run with `python overlay.py --test`, `python tray.py` and `python mete
 
 ## Credits
 
-- [Show the Lyrics](https://www.curseforge.com/minecraft/mc-mods/show-the-lyrics) by FireStund, for the idea and the visual style. Lyric Overlay has its own code, but uses the same setting names and a similar set of fonts. FireStund isn't involved in this project.
+- [Show the Lyrics](https://www.curseforge.com/minecraft/mc-mods/show-the-lyrics) by FireStund, for the idea and the visual style. Show Your Lyrics has its own code, but uses the same setting names and a similar set of fonts. FireStund isn't involved in this project.
 - [wav2vec2-base-960h](https://huggingface.co/facebook/wav2vec2-base-960h) by Facebook AI and [wav2vec2-large-xlsr-53-japanese](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-japanese) by Jonatas Grosman, for the speech models, and [onnx-community](https://huggingface.co/onnx-community/wav2vec2-base-960h-ONNX) and [XDcobra](https://huggingface.co/XDcobra/wav2vec2-large-xlsr-53-japanese-ONNX) for the ONNX versions of them.
 - Montserrat, Poppins, Bebas Neue, Righteous, Playfair Display, Lobster, Pacifico, Press Start 2P, Comic Relief and Eagle Lake are included under the SIL Open Font License 1.1. The licenses are in the `fonts` folder.
 
