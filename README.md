@@ -14,7 +14,7 @@ Games have to run in borderless or windowed mode, because Windows can't draw oth
 
 | | Standard | Machine learning |
 |---|---|---|
-| Download | [Lyric-Overlay-Setup.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup.exe) (69 MB) | [Lyric-Overlay-Setup-Machine-Learning.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup-Machine-Learning.exe) (214 MB) |
+| Download | [Lyric-Overlay-Setup.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup.exe) (70 MB) | [Lyric-Overlay-Setup-Machine-Learning.exe](https://github.com/bigguydunk/lyric-overlay/releases/latest/download/Lyric-Overlay-Setup-Machine-Learning.exe) (87 MB) |
 | Size when installed | 400 MB | 450 MB, plus 190 MB for the English speech model and 640 MB for the Japanese one |
 | Songs without word timing | Shown line by line | Word timing is worked out from the audio the first time the song plays |
 
