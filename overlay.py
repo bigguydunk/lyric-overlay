@@ -9,8 +9,8 @@ Lines are placed at free positions around the centre of the screen, and the curr
 import asyncio, colorsys, json, math, random, re, sys, threading, time
 from pathlib import Path
 
-from lyrics import (CJK, FURI, bare_title, fetch_lyrics, join_tokens, parse_krc, parse_lrc, parse_mux, parse_yrc,
-                    ruby_for, same_artist, same_song, tagger)
+from lyrics import (CJK, FURI, asides, bare_title, borrow_asides, fetch_lyrics, join_tokens, parse_krc, parse_lrc, parse_mux, parse_yrc,
+                    ruby_for, same_artist, same_song, tagger, tidy)
 
 HERE = Path(__file__).resolve().parent
 DATA = Path(sys.executable).parent if getattr(sys, "frozen", False) else HERE  # next to the .exe, or to this file
@@ -246,11 +246,12 @@ def idle_fx(kind, now_s, word_i, size, speed, strength):
 # ---------------------------------------------------------------- layout
 
 class Piece:
-    __slots__ = ("text", "word_i", "t", "size", "x", "y", "rot", "w", "h", "aside")
+    __slots__ = ("text", "word_i", "t", "size", "x", "y", "rot", "w", "h", "aside", "under")
 
     def __init__(self, text, word_i, t, size):
         self.text, self.word_i, self.t, self.size = text, word_i, t, size
         self.aside = False  # backing vocal from (brackets): drawn small, dimmer, hanging off the line
+        self.under = None   # scatter only: the word this backing vocal hangs off; x and y are relative to it until placed
         self.x = self.y = self.rot = 0.0
         self.w = self.h = 0.0
 
@@ -290,13 +291,18 @@ def flow(pieces, max_w, gap_k, line_k, center=True):
 ASIDE_K = 0.5  # (backing vocals) are this size of the main words
 
 
-def asides(words):
-    """Which words sit inside (brackets), even when the brackets span several words."""
-    out, depth = [], 0
-    for _, w in words:
-        depth += w.count("(") + w.count("\uff08")
-        out.append(depth > 0)
-        depth = max(0, depth - w.count(")") - w.count("\uff09"))
+def join_asides(lines):
+    """Lyrics often give (backing vocals) a line of their own: joins it to the line before while that one is still on
+    screen, so they show up beside it instead of somewhere else."""
+    out = []
+    for start, end, words in lines:
+        if out and all(asides(words)):
+            s0, e0, w0 = out[-1]
+            small = asides(w0)
+            if not all(small) and sum(small) + len(words) <= 8 and start - max(e0, w0[-1][0]) <= LINGER_MS:
+                out[-1] = (s0, max(e0, end), w0 + words)
+                continue
+        out.append((start, end, words))
     return out
 
 
@@ -305,9 +311,11 @@ def layout_line(idx, words, cfg, measure, rng, screen_w=1e9):
     flags = asides(words)
     if not any(flags):
         return _layout(idx, words, cfg, measure, rng, screen_w)
-    strip = lambda w: w.strip("()\uff08\uff09") or w
-    if all(flags):  # the whole line is backing vocals: normal layout, just small
-        b = _layout(idx, [(t, strip(w)) for t, w in words], dict(cfg, lyricsFontScale=float(cfg["lyricsFontScale"]) * ASIDE_K),
+    strip = lambda w: re.sub(r"[()\uff08\uff09]", "", w).rstrip(",\uff0c") or w
+    if all(flags):  # the whole line is backing vocals: small, and in plain rows, as the other layouts enlarge words
+        b = _layout(idx, [(t, strip(w)) for t, w in words],
+                    dict(cfg, lyricsFontScale=float(cfg["lyricsFontScale"]) * ASIDE_K,
+                         layoutMode="SINGLE" if cfg["layoutMode"] == "SINGLE" else "LINES"),
                     measure, rng, screen_w)
         for p in b.pieces:
             p.aside = True
@@ -321,14 +329,29 @@ def layout_line(idx, words, cfg, measure, rng, screen_w=1e9):
     for k, f in enumerate(flags):
         if f:
             t, w = words[k]
-            p = Piece((w.upper() if cfg["lyricsUppercase"] else w).strip("()\uff08\uff09") or w, k, t, base)
+            p = Piece(strip(w.upper() if cfg["lyricsUppercase"] else w), k, t, base)
             p.w, p.h = measure(p.text, base)
             p.aside = True
             small.append(p)
-    if b.free:  # scatter: each word finds its own spot anyway
+    if b.free:  # scatter: they hang off the word before them, or the first one if the line starts with them
+        for m in b.pieces:
+            own = [p for p in small if max((q.word_i for q in b.pieces if q.word_i < p.word_i),
+                                           default=b.pieces[0].word_i) == m.word_i]
+            flow(own, max(m.w, base * 8), 0.3, 1.0, center=False)
+            for p in own:
+                p.x, p.y, p.rot, p.under = p.x + m.w * 0.6, p.y + m.h * 0.95, -5.0, m
         b.pieces = sorted(b.pieces + small, key=lambda p: p.word_i)
         return b
-    aw, ah = flow(small, max(b.w, base * 8), 0.3, 1.0, center=False)
+    aw = ah = 0.0
+    for p in small:  # each (group) starts a row of its own
+        if flags[p.word_i - 1] and p is not small[0]:
+            continue
+        end = next((k for k in range(p.word_i, len(flags)) if not flags[k]), len(flags))
+        group = [q for q in small if p.word_i <= q.word_i < end]
+        w, h = flow(group, max(b.w, base * 8), 0.3, 1.0, center=False)
+        for q in group:
+            q.y += ah
+        aw, ah = max(aw, w), ah + h
     ox, oy = max(0.0, b.w * 0.92 - aw * 0.4), b.h - ah * 0.1  # hangs off the bottom right, tucked in a little
     for p in small:
         p.x, p.y, p.rot = p.x + ox, p.y + oy, -5.0
@@ -680,11 +703,14 @@ class Renderer:
             b.boxes = []
             gap = BASE_PX * 0.5  # breathing room, plus space for the sung word to swell and shake
             if b.free:
-                for p in b.pieces:
-                    p.x, p.y = place(p.w + 2 * gap, p.h + 2 * gap, aw, ah, taken, self.rng)
-                    taken.append((p.x, p.y, p.w + 2 * gap, p.h + 2 * gap))
-                    b.boxes.append((ax + p.x, ay + p.y, *taken[-1][2:]))
-                    p.x, p.y = ax + p.x + gap, ay + p.y + gap
+                for m in [p for p in b.pieces if not p.under]:
+                    own = [m] + [p for p in b.pieces if p.under is m]
+                    w, h = (max(p.x + p.w for p in own) + 2 * gap, max(p.y + p.h for p in own) + 2 * gap)
+                    x, y = place(w, h, aw, ah, taken, self.rng)
+                    taken.append((x, y, w, h))
+                    b.boxes.append((ax + x, ay + y, w, h))
+                    for p in own:
+                        p.x, p.y = ax + x + gap + p.x, ay + y + gap + p.y
             else:
                 for step in range(6):  # no room left: up to 5 times 10% smaller, rather than on top of another line
                     if step:
@@ -822,8 +848,10 @@ class Renderer:
                 ruby = {}
                 for i0, i1, reading in FURI.get(p.text, ()):
                     ruby.setdefault(i0, []).append((i0, i1, reading))
+                # a backing vocal that comes long after its line started waits until it's nearly its turn
+                p_el = min(el, pos - ws + CJK_LEAD_MS) if p.aside else el
                 for li, (lx, lw, path) in enumerate(letters):
-                    ax, ay, a_s, a_a = appear_fx(c["appearAnimation"], el, li, len(letters), p.word_i, p.size,
+                    ax, ay, a_s, a_a = appear_fx(c["appearAnimation"], p_el, li, len(letters), p.word_i, p.size,
                                                  float(c["appearLength"]))
                     dx, dy, d_s, d_a = disappear_fx(c["disappearAnimation"], leaving, li, len(letters), p.word_i,
                                                     n_words, p.size, float(c["disappearLength"]))
@@ -1010,6 +1038,7 @@ def run():
             time.sleep(30)  # offline, probably: forget it was looked up, so it's tried again
             lyrics.pop(key, None)
             return
+        lines = join_asides(lines)
         timed[key] = set(range(len(lines))) if how.startswith("word") else set()
         lyrics[key] = lines
         print(f"[lyrics] {key[0]} - {key[1]}: {how}", flush=True)
@@ -1197,6 +1226,30 @@ def selftest():
     side = [p for p in bk.pieces if p.aside]
     assert [p.text for p in side] == ["hold", "me"] and [p.word_i for p in side] == [2, 3], [(p.text, p.word_i) for p in side]
     assert all(s.size <= m.size * 0.6 and s.y > m.y for s in side for m in main), "smaller and below"
+    # what lyrics sites do to them: no spaces, stray commas, brackets that close on the next line or never opened
+    row = lambda t, text: (t, t + 800, [(t + k * 100, w) for k, w in enumerate(text.split())])
+    words_of = lambda ls: [" ".join(w for _, w in ws) for *_, ws in ls]
+    assert words_of(tidy([row(0, "hold me(hold me),tight"), row(1000, "go ( go )"), row(2000, "one (two"), row(3000, "three) four"),
+                          row(4000, "stay) here")])) == ["hold me (hold me), tight", "go (go)", "one (two", "(three) four", "stay here"]
+    # title, section names and credits aren't lyrics, but a line with a colon can be
+    assert words_of(tidy([row(0, "My Song (Live) - Someone"), row(1000, "[Chorus: Someone]"), row(2000, "And then: nothing"),
+                          row(3000, "Bass Guitar : A"), row(4000, "Drums: B")], "My Song")) == ["And then: nothing"]
+    # a copy without brackets gets them from one that has them, but only round the same words in the same place
+    bare = [row(0, "keep the light on for me for me"), row(1000, "for me I would wait"), row(2000, "all day all day")]
+    full = [row(0, "Keep the light on for me (for me)"), row(1000, "For me I would wait"), row(2000, "All day"), row(2500, "(All day)")]
+    assert words_of(borrow_asides(bare, full)) == ["keep the light on for me (for me)", "for me I would wait", "all day (all day)"]
+    assert borrow_asides(bare, [row(0, "something else (for me)")]) == bare
+    # on a line of their own they join the line before, unless that one is long gone
+    ln = [(0, 900, [(0, "go")]), (1000, 1500, [(1000, "(go"), (1200, "on)")]), (2000, 2500, [(2000, "stay")]),
+          (9000, 9500, [(9000, "(stay)")])]
+    assert join_asides(ln) == [(0, 1500, [(0, "go"), (1000, "(go"), (1200, "on)")]), ln[2], ln[3]]
+    # scatter keeps them next to the word they follow
+    r = Renderer(1920, 1080)
+    r.cfg = dict(load_config(), layoutMode="SCATTER")
+    r.set_lines([(0, 2000, [(0, "Hold"), (300, "(hold"), (600, "on)"), (900, "tight")])])
+    hold, *side, _ = r.block(0).pieces
+    assert [p.text for p in side] == ["hold", "on"] and len(r.block(0).boxes) == 2
+    assert all(0 < p.x - hold.x < hold.w + 8 * p.size and 0 < p.y - hold.y < 2 * hold.h for p in side)
     # every layout fits its block and doesn't stack words on each other
     r = Renderer(1920, 1080)
     for mode in ("LINES", "WORDS", "WORDS_TILTED", "SINGLE", "STACK", "SCATTER"):

@@ -2,6 +2,12 @@
 
 The installers aren't code-signed, so Windows may show a SmartScreen warning. Click **More info**, then **Run anyway**.
 
+Changes in 1.2.1:
+
+- Backing vocals, which lyrics write in brackets, are shown small and next to the line they belong to in every arrangement. Before, **Scattered words** placed them anywhere, and backing vocals on a line of their own could appear away from it.
+- Some lyrics sites leave out the brackets. They are restored from the copy on LRCLIB if it has them.
+- The "Title - Artist" line at the start, section names such as "[Chorus]" and credits are no longer shown as lyrics.
+
 Changes in 1.2.0, all in the machine learning version:
 
 - The speech models run on the graphics card (NVIDIA, AMD or Intel, through DirectML) instead of the CPU. The CPU is only used if that fails.

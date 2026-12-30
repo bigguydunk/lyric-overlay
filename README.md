@@ -6,7 +6,7 @@ The idea comes from [Show the Lyrics](https://www.curseforge.com/minecraft/mc-mo
 
 ![Lyrics appearing on a desktop](docs/demo.gif)
 
-If a lyrics site has the timing of each word, words are highlighted as they are sung. Otherwise the lyrics are shown line by line. Lines are placed around the centre of the screen, which is kept clear, and mouse clicks go through them to the window underneath. The highlight colour is taken from the album cover unless another one is set. Japanese lyrics are shown with furigana.
+If a lyrics site has the timing of each word, words are highlighted as they are sung. Otherwise the lyrics are shown line by line. Lines are placed around the centre of the screen, which is kept clear, and mouse clicks go through them to the window underneath. The highlight colour is taken from the album cover unless another one is set. Japanese lyrics are shown with furigana. Backing vocals, which lyrics write in brackets, are shown smaller below the end of their line.
 
 Games have to run in borderless or windowed mode, because Windows can't draw other programs over exclusive fullscreen.
 

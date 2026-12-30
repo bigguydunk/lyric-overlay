@@ -142,6 +142,98 @@ def parse_lrc(text):
     return lines
 
 
+def asides(words):
+    """Which words sit inside (brackets), even when the brackets span several words."""
+    out, depth = [], 0
+    for _, w in words:
+        depth += w.count("(") + w.count("\uff08")
+        out.append(depth > 0)
+        depth = max(0, depth - w.count(")") - w.count("\uff09"))
+    return out
+
+
+OPEN, SHUT = "(\uff08", ")\uff09"
+SECTION = r"(intro|verse|(pre|post)[- ]?chorus|chorus|hook|bridge|refrain|break|interlude|instrumental|solo|drop|outro)\b"
+SECTION = re.compile(rf"[\[【]\s*{SECTION}[^\]】]*[\]】]|{SECTION}[\s\d]*[:：]", re.I)  # "[Chorus: Someone]", "Verse 2:"
+ROLE = re.compile(r"(?:[A-Z][\w-]*|&|and|[\u3400-\u9fff]+)(?:,? (?:[A-Z][\w-]*|&|and|[\u3400-\u9fff]+)){0,4}\s?[:：]")  # "Bass Guitar :"
+
+
+def tidy(lines, title=""):
+    """Lyrics sites leave a "Title - Artist" line, section names and credits among the lines, and write (backing
+    vocals) in every way there is. Takes out the first three and leaves the brackets as whole words: "you(you),let" -> "you" "(you)," "let"."""
+    text = lambda l: " ".join(w for _, w in l[2])
+    lines = [l for l in lines if not SECTION.fullmatch(text(l).strip())]
+    plain = lambda x: re.sub(r"[\W_]+", "", x.lower())
+    if title and lines and " - " in text(lines[0]) and plain(bare_title(title)) in plain(text(lines[0])):
+        lines = lines[1:]
+    # credits come as a run of "Role : Name" lines before or after the song, sometimes with a copyright line or two
+    roles = "".join("R" if ROLE.match(text(l)) else "." for l in lines)
+    head, tail = re.match(r"R{2,}|", roles).end(), re.search(r"(R{2,}(\.?R)*|R{4,}(\.?R)*\.{1,2}|)$", roles).start()
+    lines = lines[head:tail]
+    out, opened = [], False
+    for n, (start, end, words) in enumerate(lines):
+        parts = []
+        for k, (t, w) in enumerate(words):
+            until = words[k + 1][0] if k + 1 < len(words) else max(end, t)
+            for m in re.finditer(rf"[{OPEN}]*[^{OPEN}{SHUT}]*[{SHUT}]*[^\w{OPEN}{SHUT}]*", w):
+                if m[0]:
+                    parts.append((round(t + (until - t) * m.start() / len(w)), m[0]))
+        new, inside, lead = [], opened, OPEN[0] if opened else ""
+        for t, w in parts:
+            if not re.search(r"[^\W_]|\*", w):  # a lone bracket or comma: goes with the word it touches
+                if any(c in SHUT for c in w) and inside and new:
+                    new[-1] = (new[-1][0], new[-1][1] + ")")
+                    inside = False
+                elif any(c in OPEN for c in w):
+                    lead, inside = "(", True
+                elif new and not inside:
+                    new[-1] = (new[-1][0], new[-1][1] + w if CJK.search(new[-1][1]) else new[-1][1] + " " + w)
+                continue
+            if any(c in OPEN for c in w):
+                inside = True
+            if any(c in SHUT for c in w) and not inside:  # it was never opened
+                w = re.sub(f"[{SHUT}]", "", w)
+            new.append((t, lead + w))
+            lead = ""
+            if any(c in SHUT for c in w):
+                inside = False
+        # still open: it goes on in the next line if that one closes it, else it just wasn't closed
+        after = text(lines[n + 1]) if n + 1 < len(lines) else ""
+        opened = inside and bool(re.match(rf"[^{OPEN}{SHUT}]*[{SHUT}]", after))
+        if new:
+            out.append((start, end, new))
+    return out
+
+
+def borrow_asides(lines, other):
+    """lines with (brackets) put round the backing vocals that another copy of the lyrics has in brackets."""
+    from difflib import SequenceMatcher
+    norm = lambda w: re.sub(r"[\W_]+", "", w.lower())
+    mine = [(i, k, norm(w), f) for i, (_, _, ws) in enumerate(lines)
+            for k, ((_, w), f) in enumerate(zip(ws, asides(ws))) if norm(w)]
+    theirs = [(norm(w), f) for _, _, ws in other for (_, w), f in zip(ws, asides(ws)) if norm(w)]
+    match = SequenceMatcher(None, [m[2] for m in mine], [w for w, _ in theirs], autojunk=False)
+    if match.ratio() < 0.6:  # another song, or another language
+        return lines
+    at = {b + n: a + n for a, b, size in match.get_matching_blocks() for n in range(size)}
+    lines = [(s, e, list(ws)) for s, e, ws in lines]
+    b = 0
+    while b < len(theirs):
+        end = b
+        while end < len(theirs) and theirs[end][1]:
+            end += 1
+        a = at.get(b)
+        # only whole groups, right after the same word as in the other copy: "yeah" is everywhere
+        if end > b and a is not None and not any(mine[n][3] for n in range(a, min(a + end - b, len(mine)))) and all(at.get(n) == a + n - b for n in range(b - (b > 0), end)):
+            for i in dict.fromkeys(m[0] for m in mine[a:a + end - b]):  # brackets are per line
+                ks = [m[1] for m in mine[a:a + end - b] if m[0] == i]
+                ws = lines[i][2]
+                ws[ks[0]] = (ws[ks[0]][0], "(" + ws[ks[0]][1])
+                ws[ks[-1]] = (ws[ks[-1]][0], ws[ks[-1]][1] + ")")
+        b = max(end, b + 1)
+    return lines
+
+
 def http_json(url, referer="https://music.163.com/"):
     return json.loads(http_get(url, {"User-Agent": "Mozilla/5.0", "Referer": referer}))
 
@@ -290,6 +382,24 @@ def lrclib_lyrics(artist, title, duration_ms):
 
 
 def fetch_lyrics(artist, title, duration_ms):
+    """(lines, how), cleaned up. Some sites drop the brackets round backing vocals: lrclib's copy tells where they were."""
+    lines, how = find_lyrics(artist, title, duration_ms)
+    lines = tidy(lines, title)
+    count = lambda ls: sum(any(asides(ws)) for _, _, ws in ls)
+    if lines and count(lines) < 3:
+        try:
+            artist = re.split(r",|&| feat\.| ft\.", artist)[0].strip()
+            for text in lrclib_lyrics(artist, title, duration_ms):
+                other = tidy(parse_lrc(text), title)
+                if count(other) > count(lines):
+                    lines = borrow_asides(lines, other)
+                    break
+        except Exception as e:  # only a nicety
+            print(f"[backing vocals] {e}", flush=True)
+    return lines, how
+
+
+def find_lyrics(artist, title, duration_ms):
     """(lines, how): word timing from the first site that has it, else line timing. A site that's down or blocked is
     skipped; only when none of them answers is that an error."""
     artist = re.split(r",|&| feat\.| ft\.", artist)[0].strip()  # first artist searches best
