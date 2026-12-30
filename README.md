@@ -1,10 +1,10 @@
 # Lyric Overlay
 
-Lyric Overlay is a Windows program that shows the lyrics of the current song on the screen, on top of other windows. It works with Spotify, browsers and any other player that appears in the Windows media controls.
+Lyric Overlay is a free lyrics overlay for Windows. It shows the synced lyrics of the current song on the desktop, on top of games and other windows. It works with Spotify, YouTube Music in a browser, and any other player that appears in the Windows media controls.
 
 The idea comes from [Show the Lyrics](https://www.curseforge.com/minecraft/mc-mods/show-the-lyrics), a Minecraft mod by FireStund that does this inside the game.
 
-![Lyrics appearing on a desktop](docs/demo.gif)
+![Synced lyrics on a Windows desktop, on top of other windows](docs/demo.gif)
 
 If a lyrics site has the timing of each word, words are highlighted as they are sung. Otherwise the lyrics are shown line by line. Lines are placed around the centre of the screen, which is kept clear, and mouse clicks go through them to the window underneath. The highlight colour is taken from the album cover unless another one is set. Japanese lyrics are shown with furigana. Backing vocals, which lyrics write in brackets, are shown smaller below the end of their line.
 
@@ -28,7 +28,7 @@ Installing one version over the other keeps the settings.
 
 Start Lyric Overlay and play a song. The settings open on the first start, and later by clicking the music note in the system tray. Windows usually hides new tray icons behind the **^** arrow. Right-click the icon to hide the lyrics or quit.
 
-![Settings](docs/settings.png)
+![Lyrics overlay settings on Windows](docs/settings.png)
 
 Changes are applied immediately. If there are no lyrics on the screen to try them on, a sample is shown while the settings are open.
 
